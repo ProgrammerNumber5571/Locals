@@ -1,0 +1,11 @@
+[package]
+name = "localsify"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+futures = "0.3.34"
+lofty = "0.26.0"
+rspotify = { version = "0.16.1", features = ["cli"] }
+tokio = { version = "1.55.1", features = ["full"] }
+walkdir = "3.1.1"
