@@ -126,15 +126,26 @@ async fn load_playlist(spotify: &AuthCodePkceSpotify, playlist_id: PlaylistId<'_
     current
 }
 
+const HEAD: &str = include_str!("head.html");
+
 async fn index() -> Html<String> {
     let tracks = scan_folder("Test");
-    let mut page = String::from("<h1>Localsify</h1><ul>");
+    let mut page = String::from(HEAD);
+    let mut album = String::new();
 
     for t in &tracks {
-        page.push_str(&format!("<li>{} — {}</li>", t.artist, t.title));
+        if t.album != album {
+            page.push_str(&format!("<h2>{}</h2>", t.album));
+            album = t.album.clone();
+        }
+
+        page.push_str(&format!(
+            "<div class='song'>{}<div class='artist'>{}</div></div>",
+            t.title, t.artist
+        ));
     }
 
-    page.push_str("</ul>");
+    page.push_str("</body></html>");
     Html(page)
 }
 
