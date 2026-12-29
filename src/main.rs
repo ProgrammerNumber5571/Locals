@@ -75,23 +75,8 @@ fn scan_folder(path: &str) -> Vec<Track> {
     tracks
 }
 
-#[tokio::main]
-async fn main() {
-        let tracks = scan_folder("Test");
-
-    for t in &tracks {
-        println!("{} | {} | {} | {:?} | {}", t.album_artist, t.album, t.disk, t.track, t.title);
-    }
-
-    let spotify = login().await;
-
-    match spotify.current_user().await {
-        Ok(user) => println!("Hi, {:?}", user.display_name),
-        Err(error) => println!("Error: {}", error),
-    }
-
-    let playlist_id = PlaylistId::from_id_or_uri("1gHZZE13jHz0VmMQjXOn7P").unwrap();
-    let mut items = spotify.playlist_items(playlist_id.as_ref(), None, None);
+async fn load_playlist(spotify: &AuthCodePkceSpotify, playlist_id: PlaylistId<'_>) -> Vec<String> {
+    let mut items = spotify.playlist_items(playlist_id, None, None);
     let mut current: Vec<String> = Vec::new();
 
     while let Some(item) = items.try_next().await.unwrap() {
@@ -108,6 +93,29 @@ async fn main() {
             None => current.push(String::new()),
         }
     }
+    current
+}
+
+#[tokio::main]
+async fn main() {
+    let tracks = scan_folder("Test");
+
+    for t in &tracks {
+        println!(
+            "{} | {} | {} | {:?} | {}",
+            t.album_artist, t.album, t.disk, t.track, t.title
+        );
+    }
+
+    let spotify = login().await;
+
+    match spotify.current_user().await {
+        Ok(user) => println!("Hi, {:?}", user.display_name),
+        Err(error) => println!("Error: {}", error),
+    }
+
+    let playlist_id = PlaylistId::from_id_or_uri("1gHZZE13jHz0VmMQjXOn7P").unwrap();
+    let mut current = load_playlist(&spotify, playlist_id.as_ref()).await;
 
     for (i, key) in current.iter().enumerate() {
         println!("In playlist: {}: {}", i, key);
