@@ -1,3 +1,6 @@
+use axum::Router;
+use axum::response::Html;
+use axum::routing::get;
 use futures::stream::TryStreamExt;
 use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::read_from_path;
@@ -123,8 +126,34 @@ async fn load_playlist(spotify: &AuthCodePkceSpotify, playlist_id: PlaylistId<'_
     current
 }
 
+async fn index() -> Html<String> {
+    let tracks = scan_folder("Test");
+    let mut page = String::from("<h1>Localsify</h1><ul>");
+
+    for t in &tracks {
+        page.push_str(&format!("<li>{} — {}</li>", t.artist, t.title));
+    }
+
+    page.push_str("</ul>");
+    Html(page)
+}
+
+async fn run_server() {
+    let app = Router::new().route("/", get(index));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:8080")
+        .await
+        .unwrap();
+    println!("Открой http://127.0.0.1:8080");
+    axum::serve(listener, app).await.unwrap();
+}
+
 #[tokio::main]
 async fn main() {
+    if std::env::args().any(|arg| arg == "--web") {
+        run_server().await;
+        return;
+    }
+
     let tracks = scan_folder("Test");
 
     for t in &tracks {
