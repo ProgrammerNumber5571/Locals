@@ -5,6 +5,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Localsify</title>
+    <input type="search" placeholder="Search for an artist, an album or a song" aria-label="search"
+        oninput="search(this.value)">
     <style>
         body {
             background: #14161a;
@@ -13,6 +15,17 @@
             max-width: 640px;
             margin: 0 auto;
             padding: 20px;
+        }
+
+        input {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 12px;
+            font-size: 16px;
+            color: #f2f2f2;
+            background: #23272e;
+            border: 1px solid #3a404a;
+            border-radius: 8px;
         }
 
         h2 {
@@ -30,6 +43,27 @@
             font-size: 14px;
         }
     </style>
+    <script>
+  function search(text) {
+    const query = text.trim().toLowerCase();
+    let heading = null;
+
+    for (const el of document.querySelectorAll("h2, .song")) {
+      if (el.tagName === "H2") {
+        heading = el;
+        heading.hidden = true;
+        continue;
+      }
+
+      const album = heading ? heading.textContent : "";
+      const words = (album + " " + el.textContent).toLowerCase();
+      const match = words.includes(query);
+
+      el.hidden = !match;
+      if (match && heading) heading.hidden = false;
+    }
+  }
+</script>
 </head>
 
 <body>
