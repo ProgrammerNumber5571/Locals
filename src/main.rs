@@ -38,11 +38,10 @@ fn make_key(title: &str) -> String {
     title.trim().to_lowercase()
 }
 
-#[tokio::main]
-async fn main() {
+fn scan_folder(path: &str) -> Vec<Track> {
     let mut tracks: Vec<Track> = Vec::new();
 
-    for entry in WalkDir::new("Test") {
+    for entry in WalkDir::new(path) {
         match entry {
             Ok(file) => {
                 if file
@@ -73,34 +72,29 @@ async fn main() {
         }
     }
     tracks.sort_by_key(|t| (t.album_artist.clone(), t.album.clone(), t.disk, t.track));
+    tracks
+}
+
+#[tokio::main]
+async fn main() {
+        let tracks = scan_folder("Test");
 
     for t in &tracks {
-        println!(
-            "{} | {} | {} | {:?} | {}",
-            t.album_artist, t.album, t.disk, t.track, t.title
-        );
-        let key = make_key(&t.title);
+        println!("{} | {} | {} | {:?} | {}", t.album_artist, t.album, t.disk, t.track, t.title);
     }
+
+    let spotify = login().await;
 
     for t in &tracks {
         println!(
             "{} | {} | {} | {:?} | {}",
             t.artist, t.album, t.disk, t.track, t.title
         );
-        let key = make_key(&t.title);
     }
-
-    let spotify = login().await;
 
     match spotify.current_user().await {
         Ok(user) => println!("Hi, {:?}", user.display_name),
         Err(error) => println!("Error: {}", error),
-    }
-
-    let mut playlists = spotify.current_user_playlists();
-
-    while let Some(playlist) = playlists.try_next().await.unwrap() {
-        println!("{}, {}", playlist.name, playlist.id)
     }
 
     let playlist_id = PlaylistId::from_id_or_uri("1gHZZE13jHz0VmMQjXOn7P").unwrap();
