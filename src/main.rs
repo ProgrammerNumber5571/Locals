@@ -85,13 +85,6 @@ async fn main() {
 
     let spotify = login().await;
 
-    for t in &tracks {
-        println!(
-            "{} | {} | {} | {:?} | {}",
-            t.artist, t.album, t.disk, t.track, t.title
-        );
-    }
-
     match spotify.current_user().await {
         Ok(user) => println!("Hi, {:?}", user.display_name),
         Err(error) => println!("Error: {}", error),
