@@ -1,5 +1,5 @@
 use futures::stream::TryStreamExt;
-use lofty::file::TaggedFileExt;
+use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::read_from_path;
 use lofty::tag::{Accessor, ItemKey};
 use rspotify::model::{PlayableItem, PlaylistId};
@@ -14,6 +14,7 @@ struct Track {
     disk: u32,
     track: Option<u32>,
     title: String,
+    duration: i64,
 }
 
 async fn login() -> AuthCodePkceSpotify {
@@ -61,6 +62,7 @@ fn scan_folder(path: &str) -> Vec<Track> {
                                 disk: tag.disk().unwrap_or(1),
                                 track: tag.track(),
                                 title: tag.title().unwrap_or_default().to_string(),
+                                duration: tagged.properties().duration().as_millis() as i64,
                             }),
                             None => println!("No tags"),
                         },
@@ -75,22 +77,47 @@ fn scan_folder(path: &str) -> Vec<Track> {
     tracks
 }
 
-async fn load_playlist(spotify: &AuthCodePkceSpotify, playlist_id: PlaylistId<'_>) -> Vec<String> {
+struct Entry {
+    key: String,
+    duration: i64,
+}
+
+fn same_song(entry: &Entry, t: &Track) -> bool {
+    entry.key == make_key(&t.title) && (entry.duration - t.duration).abs() < 3000
+}
+
+async fn load_playlist(spotify: &AuthCodePkceSpotify, playlist_id: PlaylistId<'_>) -> Vec<Entry> {
     let mut items = spotify.playlist_items(playlist_id, None, None);
-    let mut current: Vec<String> = Vec::new();
+    let mut current: Vec<Entry> = Vec::new();
 
     while let Some(item) = items.try_next().await.unwrap() {
         match item.item {
-            Some(PlayableItem::Track(track)) => current.push(make_key(&track.name)),
-            Some(PlayableItem::Episode(episode)) => current.push(make_key(&episode.name)),
+            Some(PlayableItem::Track(track)) => current.push(Entry {
+                key: make_key(&track.name),
+                duration: track.duration.num_milliseconds(),
+            }),
+            Some(PlayableItem::Episode(episode)) => current.push(Entry {
+                key: make_key(&episode.name),
+                duration: episode.duration.num_milliseconds(),
+            }),
             Some(PlayableItem::Unknown(value)) => {
                 let name = value
                     .get("name")
                     .and_then(|name| name.as_str())
                     .unwrap_or_default();
-                current.push(make_key(name))
+                let duration = value
+                    .get("duration_ms")
+                    .and_then(|d| d.as_i64())
+                    .unwrap_or_default();
+                current.push(Entry {
+                    key: make_key(name),
+                    duration,
+                })
             }
-            None => current.push(String::new()),
+            None => current.push(Entry {
+                key: String::new(),
+                duration: 0,
+            }),
         }
     }
     current
@@ -117,21 +144,21 @@ async fn main() {
     let playlist_id = PlaylistId::from_id_or_uri("1gHZZE13jHz0VmMQjXOn7P").unwrap();
     let mut current = load_playlist(&spotify, playlist_id.as_ref()).await;
 
-    for (i, key) in current.iter().enumerate() {
-        println!("In playlist: {}: {}", i, key);
+    for (i, entry) in current.iter().enumerate() {
+        println!("In playlist: {}: {}", i, entry.key);
     }
 
     let mut found = 0;
 
     for t in &tracks {
         let key = make_key(&t.title);
-        if current.contains(&key) {
+        if current.iter().any(|e| same_song(e, t)) {
             found += 1;
         } else {
             println!("Не найден: {}", key);
         }
     }
-    println! {"Найден: {} из {}", found, tracks.len()};
+    println!("Найден: {} из {}", found, tracks.len());
 
     let mut target = 0;
     let mut moves = 0;
@@ -140,7 +167,7 @@ async fn main() {
     for t in &tracks {
         let key = make_key(&t.title);
 
-        if let Some(offset) = current.iter().skip(target).position(|k| k == &key) {
+        if let Some(offset) = current.iter().skip(target).position(|e| same_song(e, t)) {
             let from = target + offset;
 
             if from != target {
@@ -157,7 +184,7 @@ async fn main() {
                         .await;
 
                     if let Err(error) = result {
-                        println! {"Error {}", error};
+                        println!("Error: {}", error);
                         break;
                     }
                 }
@@ -170,5 +197,5 @@ async fn main() {
         }
     }
 
-    println! {"Permutations: {}", moves};
+    println!("Permutations: {}", moves);
 }
