@@ -1,8 +1,10 @@
+mod edit;
+
 use axum::Router;
-use axum::extract::Path;
+use axum::extract::{DefaultBodyLimit, Path};
 use axum::http::{StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use futures::stream::TryStreamExt;
 use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::read_from_path;
@@ -22,6 +24,7 @@ struct Track {
     title: String,
     file: String,
     duration: i64,
+    old_title: Option<String>, // название до правок, если песню меняли
 }
 
 async fn login() -> AuthCodePkceSpotify {
@@ -57,6 +60,14 @@ fn scan_folder(path: &str) -> Vec<Track> {
                     .extension()
                     .is_some_and(|ext| ext.eq_ignore_ascii_case("mp3"))
                 {
+                    // путь внутри папки, например "cartunez/14. fake news.mp3"
+                    let name = file
+                        .path()
+                        .strip_prefix(path)
+                        .unwrap()
+                        .to_string_lossy()
+                        .to_string();
+
                     match read_from_path(file.path()) {
                         Ok(tagged) => match tagged.first_tag() {
                             Some(tag) => tracks.push(Track {
@@ -70,12 +81,8 @@ fn scan_folder(path: &str) -> Vec<Track> {
                                 track: tag.track(),
                                 title: tag.title().unwrap_or_default().to_string(),
                                 duration: tagged.properties().duration().as_millis() as i64,
-                                file: file
-                                    .path()
-                                    .strip_prefix(path)
-                                    .unwrap()
-                                    .to_string_lossy()
-                                    .to_string(),
+                                old_title: edit::old_title(&name),
+                                file: name.clone(),
                             }),
                             None => println!("No tags"),
                         },
@@ -96,7 +103,9 @@ struct Entry {
 }
 
 fn same_song(entry: &Entry, t: &Track) -> bool {
-    entry.key == make_key(&t.title) && (entry.duration - t.duration).abs() < 3000
+    let old_title = t.old_title.as_deref().unwrap_or(&t.title);
+    let same_title = entry.key == make_key(&t.title) || entry.key == make_key(old_title);
+    same_title && (entry.duration - t.duration).abs() < 3000
 }
 
 async fn load_playlist(spotify: &AuthCodePkceSpotify, playlist_id: PlaylistId<'_>) -> Vec<Entry> {
@@ -173,17 +182,20 @@ async fn index() -> Html<String> {
     Html(page)
 }
 
-// Обложка, которая лежит внутри mp3-файла
-async fn cover(Path(file): Path<String>) -> Response {
-    let file = std::path::Path::new(&file);
-
-    // Не выпускаем за пределы папки: в пути не должно быть ".."
+// Не выпускаем за пределы папки: в пути не должно быть ".."
+fn safe_path(file: &str) -> Option<&std::path::Path> {
+    let file = std::path::Path::new(file);
     let safe = file
         .components()
         .all(|part| matches!(part, std::path::Component::Normal(_)));
-    if !safe {
+    safe.then_some(file)
+}
+
+// Обложка, которая лежит внутри mp3-файла
+async fn cover(Path(file): Path<String>) -> Response {
+    let Some(file) = safe_path(&file) else {
         return StatusCode::NOT_FOUND.into_response();
-    }
+    };
 
     let Ok(tagged) = read_from_path(std::path::Path::new("Test").join(file)) else {
         return StatusCode::NOT_FOUND.into_response();
@@ -193,7 +205,11 @@ async fn cover(Path(file): Path<String>) -> Response {
         Some(picture) => {
             let kind = picture.mime_type().map_or("image/jpeg", |m| m.as_str());
             (
-                [(header::CONTENT_TYPE, kind.to_string())],
+                [
+                    (header::CONTENT_TYPE, kind.to_string()),
+                    // обложку могут поменять, поэтому браузер не должен помнить старую
+                    (header::CACHE_CONTROL, "no-cache".to_string()),
+                ],
                 picture.data().to_vec(),
             )
                 .into_response()
@@ -212,6 +228,10 @@ async fn run_server() {
     let app = Router::new()
         .route("/", get(index))
         .route("/cover/{*file}", get(cover))
+        .route(
+            "/edit",
+            post(edit::edit).layer(DefaultBodyLimit::max(10 * 1024 * 1024)),
+        )
         .nest_service("/music", ServeDir::new("Test"));
     let listener = tokio::net::TcpListener::bind("0.0.0.0:8080").await.unwrap();
     println!("Открой на телефоне: http://{}:8080", local_ip());

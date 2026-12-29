@@ -1,0 +1,48 @@
+name: iOS app
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create Xcode project
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build without signing
+        working-directory: ios
+        run: |
+          xcodebuild build \
+            -project Localsify.xcodeproj \
+            -scheme Localsify \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Pack IPA
+        working-directory: ios
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Localsify.app Payload/
+          zip -qry Localsify.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Localsify
+          path: ios/Localsify.ipa
+          if-no-files-found: error
