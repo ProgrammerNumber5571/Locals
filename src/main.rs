@@ -1,5 +1,7 @@
 use axum::Router;
-use axum::response::Html;
+use axum::extract::Path;
+use axum::http::{StatusCode, header};
+use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use futures::stream::TryStreamExt;
 use lofty::file::{AudioFile, TaggedFileExt};
@@ -8,6 +10,7 @@ use lofty::tag::{Accessor, ItemKey};
 use rspotify::model::{PlayableItem, PlaylistId};
 use rspotify::prelude::*;
 use rspotify::{AuthCodePkceSpotify, Credentials, OAuth, scopes};
+use tower_http::services::ServeDir;
 use walkdir::WalkDir;
 
 struct Track {
@@ -17,6 +20,7 @@ struct Track {
     disk: u32,
     track: Option<u32>,
     title: String,
+    file: String,
     duration: i64,
 }
 
@@ -66,6 +70,12 @@ fn scan_folder(path: &str) -> Vec<Track> {
                                 track: tag.track(),
                                 title: tag.title().unwrap_or_default().to_string(),
                                 duration: tagged.properties().duration().as_millis() as i64,
+                                file: file
+                                    .path()
+                                    .strip_prefix(path)
+                                    .unwrap()
+                                    .to_string_lossy()
+                                    .to_string(),
                             }),
                             None => println!("No tags"),
                         },
@@ -126,6 +136,13 @@ async fn load_playlist(spotify: &AuthCodePkceSpotify, playlist_id: PlaylistId<'_
     current
 }
 
+fn escape(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
+
 const HEAD: &str = include_str!("head.html");
 
 async fn index() -> Html<String> {
@@ -135,13 +152,20 @@ async fn index() -> Html<String> {
 
     for t in &tracks {
         if t.album != album {
-            page.push_str(&format!("<h2>{}</h2>", t.album));
+            page.push_str(&format!(
+                "<h2 data-file='{}'><img alt=''><span>{}</span></h2>",
+                escape(&t.file),
+                escape(&t.album)
+            ));
             album = t.album.clone();
         }
 
         page.push_str(&format!(
-            "<div class='song'>{}<div class='artist'>{}</div></div>",
-            t.title, t.artist
+            "<div class='song' data-file='{}' data-album='{}' onclick='pick(this)'>{}<div class='artist'>{}</div></div>",
+            escape(&t.file),
+            escape(&t.album),
+            escape(&t.title),
+            escape(&t.artist)
         ));
     }
 
@@ -149,12 +173,48 @@ async fn index() -> Html<String> {
     Html(page)
 }
 
+// Обложка, которая лежит внутри mp3-файла
+async fn cover(Path(file): Path<String>) -> Response {
+    let file = std::path::Path::new(&file);
+
+    // Не выпускаем за пределы папки: в пути не должно быть ".."
+    let safe = file
+        .components()
+        .all(|part| matches!(part, std::path::Component::Normal(_)));
+    if !safe {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+
+    let Ok(tagged) = read_from_path(std::path::Path::new("Test").join(file)) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+
+    match tagged.first_tag().and_then(|tag| tag.pictures().first()) {
+        Some(picture) => {
+            let kind = picture.mime_type().map_or("image/jpeg", |m| m.as_str());
+            (
+                [(header::CONTENT_TYPE, kind.to_string())],
+                picture.data().to_vec(),
+            )
+                .into_response()
+        }
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+fn local_ip() -> String {
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
+    socket.connect("1.1.1.1:80").unwrap();
+    socket.local_addr().unwrap().ip().to_string()
+}
+
 async fn run_server() {
-    let app = Router::new().route("/", get(index));
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:8080")
-        .await
-        .unwrap();
-    println!("Открой http://127.0.0.1:8080");
+    let app = Router::new()
+        .route("/", get(index))
+        .route("/cover/{*file}", get(cover))
+        .nest_service("/music", ServeDir::new("Test"));
+    let listener = tokio::net::TcpListener::bind("0.0.0.0:8080").await.unwrap();
+    println!("Открой на телефоне: http://{}:8080", local_ip());
     axum::serve(listener, app).await.unwrap();
 }
 
