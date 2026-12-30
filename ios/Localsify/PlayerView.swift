@@ -3,14 +3,24 @@ import SwiftUI
 struct PlayerView: View {
     @Environment(Player.self) private var player
 
+    // Песня в форме. Музыка за это время может перейти к следующей
+    @State private var editing: Song?
+
     var body: some View {
         @Bindable var player = player
 
         VStack(spacing: 20) {
-            Text(player.current?.album ?? "")
-                .font(.subheadline.bold())
-                .lineLimit(1)
-                .padding(.top, 28)
+            HStack {
+                Color.clear.frame(width: 44, height: 44)
+                Text(player.current?.album ?? "")
+                    .font(.subheadline.bold())
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity)
+                button("ellipsis", label: "Edit song", size: 44) {
+                    editing = player.current
+                }
+            }
+            .padding(.top, 28)
 
             // Квадрат, в который вписана обложка любого размера
             Color.clear
@@ -60,6 +70,9 @@ struct PlayerView: View {
         .animation(.spring(duration: 0.4), value: player.current)
         .background { backdrop }
         .presentationDragIndicator(.visible)
+        .sheet(item: $editing) { song in
+            EditView(song: song)
+        }
     }
 
     // Размытая обложка: сквозь стекло видны её цвета

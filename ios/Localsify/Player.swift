@@ -25,6 +25,9 @@ final class Player {
     var position: Double = 0
     @ObservationIgnored private var isSeeking = false
 
+    // Растёт после каждой правки, чтобы приложение не показывало старую обложку
+    private var coverVersion = 0
+
     @ObservationIgnored private var server: URL?
     @ObservationIgnored private var queue: [Song] = []
     @ObservationIgnored private let audio = AVPlayer()
@@ -70,7 +73,12 @@ final class Player {
             songs = try JSONDecoder().decode([Song].self, from: data)
             server = url
             problem = songs.isEmpty ? "The server has no songs." : nil
-            if current != nil { buildQueue() }
+            // После правки у песни могли измениться название и альбом
+            if let id = current?.id, let fresh = songs.first(where: { $0.id == id }) {
+                current = fresh
+                buildQueue()
+                updateLockScreen()
+            }
         } catch {
             problem = "Can't reach the server: \(error.localizedDescription)"
         }
@@ -89,7 +97,58 @@ final class Player {
     }
 
     func coverURL(_ file: String) -> URL? {
-        server?.appending(path: "cover").appending(path: file)
+        server?
+            .appending(path: "cover")
+            .appending(path: file)
+            .appending(queryItems: [URLQueryItem(name: "v", value: String(coverVersion))])
+    }
+
+    // MARK: Редактирование
+
+    // Отправляет правки на сервер, он записывает их в mp3
+    func save(_ song: Song, title: String, artist: String, album: String, cover: Data?) async throws {
+        guard let server else { throw SaveError(text: "Not connected to the server.") }
+
+        let boundary = "localsify-" + UUID().uuidString
+        var body = Data()
+        func add(_ name: String, _ extra: String = "", _ value: Data) {
+            body.append(Data("--\(boundary)\r\n".utf8))
+            body.append(Data("Content-Disposition: form-data; name=\"\(name)\"\(extra)\r\n\r\n".utf8))
+            body.append(value)
+            body.append(Data("\r\n".utf8))
+        }
+        add("file", Data(song.file.utf8))
+        add("title", Data(title.utf8))
+        add("artist", Data(artist.utf8))
+        add("album", Data(album.utf8))
+        if let cover { add("cover", "; filename=\"cover.jpg\"", cover) }
+        body.append(Data("--\(boundary)--\r\n".utf8))
+
+        var request = URLRequest(url: server.appending(path: "edit"))
+        request.httpMethod = "POST"
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        request.setValue("1", forHTTPHeaderField: "x-localsify")
+
+        let (answer, response) = try await URLSession.shared.upload(for: request, from: body)
+        guard (response as? HTTPURLResponse)?.statusCode == 204 else {
+            throw SaveError(text: String(decoding: answer, as: UTF8.self))
+        }
+
+        coverVersion += 1
+        await connect(to: server.absoluteString)
+        reloadCurrent()
+    }
+
+    // Файл на компьютере заменён, поэтому открываем его заново с того же места
+    private func reloadCurrent() {
+        guard let current, let server else { return }
+        let place = position
+        let wasPlaying = isPlaying
+        let url = server.appending(path: "music").appending(path: current.file)
+        audio.replaceCurrentItem(with: AVPlayerItem(url: url))
+        seek(to: place)
+        if wasPlaying { play() }
+        Task { await loadCover(for: current) }
     }
 
     // MARK: Очередь
@@ -211,7 +270,7 @@ final class Player {
         guard let url = coverURL(song.file),
               let (data, _) = try? await URLSession.shared.data(from: url),
               let image = UIImage(data: data),
-              current == song   // за это время могла включиться другая песня
+              current?.id == song.id   // за это время могла включиться другая песня
         else { return }
         cover = image
         updateLockScreen()
@@ -269,4 +328,9 @@ final class Player {
     nonisolated private static func artwork(_ image: UIImage) -> MPMediaItemArtwork {
         MPMediaItemArtwork(boundsSize: image.size) { _ in image }
     }
+}
+
+struct SaveError: LocalizedError {
+    let text: String
+    var errorDescription: String? { text }
 }
