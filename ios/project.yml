@@ -13,6 +13,13 @@ targets:
       properties:
         CFBundleDisplayName: Localsify
         UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # музыка играет и при заблокированном экране
+        UIBackgroundModes: [audio]
+        NSLocalNetworkUsageDescription: Localsify plays music from your computer.
+        # сервер на компьютере отвечает по http, без шифрования
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.programmernumber5571.localsify

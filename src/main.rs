@@ -1,10 +1,10 @@
 mod edit;
 
-use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path};
 use axum::http::{StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
+use axum::{Json, Router};
 use futures::stream::TryStreamExt;
 use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::read_from_path;
@@ -15,6 +15,8 @@ use rspotify::{AuthCodePkceSpotify, Credentials, OAuth, scopes};
 use tower_http::services::ServeDir;
 use walkdir::WalkDir;
 
+// Serialize превращает карточку в JSON для приложения на iPhone
+#[derive(serde::Serialize)]
 struct Track {
     artist: String,
     album: String,
@@ -24,6 +26,7 @@ struct Track {
     title: String,
     file: String,
     duration: i64,
+    #[serde(skip)]
     old_title: Option<String>, // название до правок, если песню меняли
 }
 
@@ -154,6 +157,11 @@ fn escape(text: &str) -> String {
 
 const HEAD: &str = include_str!("head.html");
 
+// Список песен для приложения на iPhone
+async fn songs() -> Json<Vec<Track>> {
+    Json(scan_folder("Test"))
+}
+
 async fn index() -> Html<String> {
     let tracks = scan_folder("Test");
     let mut page = String::from(HEAD);
@@ -227,6 +235,7 @@ fn local_ip() -> String {
 async fn run_server() {
     let app = Router::new()
         .route("/", get(index))
+        .route("/songs", get(songs))
         .route("/cover/{*file}", get(cover))
         .route(
             "/edit",

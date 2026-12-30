@@ -2,68 +2,76 @@ import SwiftUI
 
 @main
 struct LocalsifyApp: App {
+    @State private var player = Player()
+
     var body: some Scene {
         WindowGroup {
-            PlayerView()
+            RootView()
+                .environment(player)
+                .preferredColorScheme(.dark)
+                .tint(.orange)
         }
     }
 }
 
-// Проверочный экран: настоящее стекло Apple на ярком фоне.
-// Музыку подключим, когда приложение установится на телефон.
-struct PlayerView: View {
-    @State private var playing = false
+// Пока сервер не ответил, показываем экран подключения, потом список песен
+struct RootView: View {
+    @Environment(Player.self) private var player
+    @AppStorage("server") private var address = ""
 
     var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [.orange, .pink, .indigo],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .ignoresSafeArea()
-
-            VStack(spacing: 24) {
-                Text("Localsify")
-                    .font(.largeTitle.bold())
-
-                Spacer()
-
-                Text(playing ? "Playing" : "Paused")
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 12)
-                    .glassEffect()
-
-                GlassEffectContainer(spacing: 20) {
-                    HStack(spacing: 20) {
-                        glassButton("backward.fill", label: "Previous", size: 60) {}
-                        glassButton(playing ? "pause.fill" : "play.fill",
-                                    label: playing ? "Pause" : "Play", size: 80) {
-                            playing.toggle()
-                        }
-                        glassButton("forward.fill", label: "Next", size: 60) {}
-                    }
-                }
+        Group {
+            if player.songs.isEmpty {
+                ConnectView(address: $address)
+            } else {
+                LibraryView(address: address)
             }
-            .foregroundStyle(.white)
-            .padding(32)
+        }
+        .task {
+            if !address.isEmpty { await player.connect(to: address) }
         }
     }
+}
 
-    private func glassButton(
-        _ icon: String,
-        label: String,
-        size: CGFloat,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.title)
-                .frame(width: size, height: size)
-                .contentShape(Circle())
+struct ConnectView: View {
+    @Environment(Player.self) private var player
+    @Binding var address: String
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Text("Localsify")
+                .font(.largeTitle.bold())
+            Text("Start the server on your computer and enter the address it shows.")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+
+            TextField("192.168.1.25:8080", text: $address)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .padding()
+                .glassEffect()
+                .onSubmit(connect)
+
+            Button(action: connect) {
+                Text(player.isLoading ? "Connecting…" : "Connect")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+            }
+            .buttonStyle(.glassProminent)
+            .disabled(address.isEmpty || player.isLoading)
+
+            if let problem = player.problem {
+                Text(problem)
+                    .font(.callout)
+                    .foregroundStyle(.red)
+                    .multilineTextAlignment(.center)
+            }
         }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: Circle())
-        .accessibilityLabel(label)
+        .padding(28)
+    }
+
+    private func connect() {
+        Task { await player.connect(to: address) }
     }
 }
