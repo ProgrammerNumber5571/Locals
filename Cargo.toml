@@ -8,6 +8,7 @@ axum = { version = "0.8.9", features = ["multipart"] }
 futures = "0.3.34"
 lofty = "0.26.0"
 rspotify = { version = "0.16.1", features = ["cli"] }
+serde = { version = "1.0.230", features = ["derive"] }
 tokio = { version = "1.55.1", features = ["full"] }
 tower-http = { version = "0.7.1", features = ["fs"] }
 walkdir = "3.1.1"

@@ -834,6 +834,7 @@ dependencies = [
  "futures",
  "lofty",
  "rspotify",
+ "serde",
  "tokio",
  "tower-http 0.7.1",
  "walkdir",
