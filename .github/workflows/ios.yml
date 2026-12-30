@@ -25,6 +25,7 @@ jobs:
 
       - name: Build without signing
         working-directory: ios
+        shell: bash
         run: |
           xcodebuild build \
             -project Localsify.xcodeproj \
@@ -32,7 +33,13 @@ jobs:
             -configuration Release \
             -destination "generic/platform=iOS" \
             -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO | tee build.log
+
+      # Если сборка упала, здесь будут только сами ошибки
+      - name: Show errors
+        if: failure()
+        working-directory: ios
+        run: grep -E "error:" -A 3 build.log | head -60
 
       - name: Pack IPA
         working-directory: ios

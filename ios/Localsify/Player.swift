@@ -111,7 +111,7 @@ final class Player {
 
         let boundary = "localsify-" + UUID().uuidString
         var body = Data()
-        func add(_ name: String, _ extra: String = "", _ value: Data) {
+        func add(_ name: String, _ value: Data, extra: String = "") {
             body.append(Data("--\(boundary)\r\n".utf8))
             body.append(Data("Content-Disposition: form-data; name=\"\(name)\"\(extra)\r\n\r\n".utf8))
             body.append(value)
@@ -121,7 +121,7 @@ final class Player {
         add("title", Data(title.utf8))
         add("artist", Data(artist.utf8))
         add("album", Data(album.utf8))
-        if let cover { add("cover", "; filename=\"cover.jpg\"", cover) }
+        if let cover { add("cover", cover, extra: "; filename=\"cover.jpg\"") }
         body.append(Data("--\(boundary)--\r\n".utf8))
 
         var request = URLRequest(url: server.appending(path: "edit"))
