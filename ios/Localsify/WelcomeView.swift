@@ -5,9 +5,9 @@ struct WelcomeView: View {
     @State private var appeared = false
 
     var body: some View {
-        ZStack: {
+        ZStack {
             LinearGradient (
-                colors: [green, blue, red],
+                colors: [.green, .blue, .red],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
@@ -24,15 +24,15 @@ struct WelcomeView: View {
                    withAnimation { welcomed = true }
                 } label:
                 {
-                    text: ("Let's go!").frame(maxWidth: .infinity)
+                    Text("Let's go!").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)
             }
-            .padding (28)
+            .padding(28)
             .opacity(appeared ? 1 : 0)
         }
         .onAppear {
-            withAnimation(.easeOut(duration: 0.8)) {appeared: true}
+            withAnimation(.easeOut(duration: 0.8)) {appeared = true}
         }
     }
 }

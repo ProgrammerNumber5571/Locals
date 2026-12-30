@@ -23,16 +23,16 @@ jobs:
           brew install xcodegen
           xcodegen generate
           xcodebuild build -quiet \
-            -project Localsify.xcodeproj -scheme Localsify \
+            -project Locals.xcodeproj -scheme Locals \
             -destination "generic/platform=iOS Simulator" \
             -derivedDataPath build
 
       - name: Take screenshots
         run: |
-          APP=com.programmernumber5571.localsify
+          APP=com.programmernumber5571.locals
           ID=$(xcrun simctl create Preview "iPhone 17")
           xcrun simctl bootstatus "$ID" -b
-          xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/Localsify.app
+          xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/Locals.app
 
           xcrun simctl launch "$ID" "$APP"
           sleep 8

@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct LocalsifyApp: App {
+struct LocalsApp: App {
     @State private var player = Player()
 
     var body: some Scene {
@@ -14,19 +14,20 @@ struct LocalsifyApp: App {
     }
 }
 
-// Пока сервер не ответил, показываем экран подключения, потом список песен
 struct RootView: View {
     @Environment(Player.self) private var player
     @AppStorage("server") private var address = ""
 
     var body: some View {
         Group {
-            if player.songs.isEmpty {
-                ConnectView(address: $address)
-            } else {
-                LibraryView(address: address)
-            }
-        }
+    if ___ {
+        WelcomeView()
+    } else if player.songs.isEmpty {
+        ConnectView(address: $address)
+    } else {
+        LibraryView(address: address)
+    }
+}
         .task {
             if !address.isEmpty { await player.connect(to: address) }
         }
@@ -39,7 +40,7 @@ struct ConnectView: View {
 
     var body: some View {
         VStack(spacing: 20) {
-            Text("Localsify")
+            Text("Locals")
                 .font(.largeTitle.bold())
             Text("Start the server on your computer and enter the address it shows.")
                 .multilineTextAlignment(.center)

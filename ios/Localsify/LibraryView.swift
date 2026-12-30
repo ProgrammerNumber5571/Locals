@@ -38,7 +38,7 @@ struct LibraryView: View {
                 }
             }
             .listStyle(.plain)
-            .navigationTitle("Localsify")
+            .navigationTitle("Locals")
             .searchable(
                 text: $query,
                 placement: .navigationBarDrawer(displayMode: .always),
