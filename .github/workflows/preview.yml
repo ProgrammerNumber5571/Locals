@@ -1,0 +1,50 @@
+name: Preview
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ["ios/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: macos-26
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build for simulator
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild build -quiet \
+            -project Localsify.xcodeproj -scheme Localsify \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath build
+
+      - name: Take screenshots
+        run: |
+          APP=com.programmernumber5571.localsify
+          ID=$(xcrun simctl create Preview "iPhone 17")
+          xcrun simctl bootstatus "$ID" -b
+          xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/Localsify.app
+
+          xcrun simctl launch "$ID" "$APP"
+          sleep 8
+          xcrun simctl io "$ID" screenshot 1-welcome.png
+
+          xcrun simctl terminate "$ID" "$APP"
+          xcrun simctl spawn "$ID" defaults write "$APP" welcomed -bool YES
+          xcrun simctl launch "$ID" "$APP"
+          sleep 8
+          xcrun simctl io "$ID" screenshot 2-connect.png
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Preview
+          path: ios/*.png
