@@ -7,8 +7,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Localsify">
-<title>Localsify</title>
+<meta name="apple-mobile-web-app-title" content="Locals">
+<title>Locals</title>
 <style>
   /* так браузер понимает, что --tint это цвет, и плавно меняет его */
   @property --tint { syntax: "<color>"; inherits: true; initial-value: #3a3d45; }
@@ -538,7 +538,7 @@
     const button = document.querySelector("#edit .save");
     button.disabled = true;
     try {
-      const answer = await fetch("/edit", { method: "POST", body: form, headers: { "x-localsify": "1" } });
+      const answer = await fetch("/edit", { method: "POST", body: form, headers: { "x-locals": "1" } });
       if (!answer.ok) throw new Error(await answer.text());
       location.reload();
     } catch (error) {
@@ -592,7 +592,7 @@
 </script>
 </head>
 <body>
-<h1>Localsify</h1>
+<h1>Locals</h1>
 <div class="search glass">
   <input id="search" type="search" placeholder="Artist, album or song" aria-label="Search" oninput="search(this.value)">
 </div>

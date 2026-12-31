@@ -1,28 +1,25 @@
-# По этому файлу XcodeGen создаёт проект Xcode
-name: Localsify
+name: Locals
 options:
   deploymentTarget:
-    iOS: "26.0"   # первая версия с Liquid Glass
+    iOS: "26.0" 
 targets:
-  Localsify:
+  Locals:
     type: application
     platform: iOS
-    sources: [Localsify]
+    sources: [Locals]
     info:
-      path: Localsify/Info.plist
+      path: Locals/Info.plist
       properties:
-        CFBundleDisplayName: Localsify
+        CFBundleDisplayName: Locals
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
-        # музыка играет и при заблокированном экране
         UIBackgroundModes: [audio]
-        NSLocalNetworkUsageDescription: Localsify plays music from your computer.
-        # сервер на компьютере отвечает по http, без шифрования
+        NSLocalNetworkUsageDescription: Locals plays music from your computer.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.programmernumber5571.localsify
+        PRODUCT_BUNDLE_IDENTIFIER: com.tommimcknight.locals
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
