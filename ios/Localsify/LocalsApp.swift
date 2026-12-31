@@ -3,11 +3,13 @@ import SwiftUI
 @main
 struct LocalsApp: App {
     @State private var player = Player()
+    @State private var spotify = Spotify()
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(player)
+                .environment(spotify)
                 .preferredColorScheme(.dark)
                 .tint(.orange)
         }
@@ -17,10 +19,11 @@ struct LocalsApp: App {
 struct RootView: View {
     @Environment(Player.self) private var player
     @AppStorage("server") private var address = ""
+    @AppStorage("welcomed") private var welcomed = false
 
     var body: some View {
         Group {
-    if ___ {
+    if !welcomed {
         WelcomeView()
     } else if player.songs.isEmpty {
         ConnectView(address: $address)

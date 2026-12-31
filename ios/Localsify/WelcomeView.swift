@@ -1,8 +1,11 @@
 import SwiftUI
+import AuthenticationServices
 
 struct WelcomeView: View {
     @AppStorage("welcomed") private var welcomed = false
     @State private var appeared = false
+    @Environment(Spotify.self) private var spotify
+    @Environment(\.webAuthenticationSession) private var browser
 
     var body: some View {
         ZStack {
@@ -19,6 +22,18 @@ struct WelcomeView: View {
                 Text("Locals").font(.largeTitle.bold())
                 Text("Welcome.")
                 Spacer()
+
+                Button {
+    Task { await spotify.connect(with: browser) }
+} label: {
+    Text(spotify.code == nil ? "Connect Spotify" : "Connected ✓")
+        .frame(maxWidth: .infinity)
+}
+.buttonStyle(.glass)
+
+if let problem = spotify.problem {
+    Text(problem).foregroundStyle(.red)
+}
 
                 Button {
                    withAnimation { welcomed = true }
