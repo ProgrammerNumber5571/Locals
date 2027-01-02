@@ -3,7 +3,10 @@ name: Preview
 on:
   workflow_dispatch:
   push:
-    paths: ["ios/**"]
+    paths:
+      - "ios/**"
+      - ".github/workflows/preview.yml"
+      - ".github/preview/**"
 
 permissions:
   contents: read
@@ -44,7 +47,25 @@ jobs:
           sleep 8
           xcrun simctl io "$ID" screenshot 2-connect.png
 
+      - name: Walk through the app
+        run: |
+          (cd "$RUNNER_TEMP" && nohup python3 "$GITHUB_WORKSPACE/.github/preview/server.py" > server.log 2>&1 &)
+          for i in $(seq 30); do curl -sf localhost:8080/songs > /dev/null && break; sleep 1; done
+          ID=$(xcrun simctl list devices | grep -E "^ +Preview " | grep -oE "[0-9A-F-]{36}" | head -1)
+          set -o pipefail
+          for TEST in testTour testWithoutServer; do
+            xcodebuild test -project Locals.xcodeproj -scheme Locals \
+              -destination "id=$ID" -derivedDataPath build \
+              -only-testing:LocalsUITests/Tour/$TEST 2>&1 | tee -a test.log | grep -E "error:|Test Case|TEST " || FAILED=1
+          done
+          [ -z "$FAILED" ]
+
+      - name: Collect screenshots
+        if: always()
+        run: cp /tmp/locals-shots/*.png . || true
+
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: Preview
           path: ios/*.png

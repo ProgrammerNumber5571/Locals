@@ -2,197 +2,166 @@ import SwiftUI
 
 struct LibraryView: View {
     @Environment(Player.self) private var player
-    @Environment(Spotify.self) private var spotify
-    let address: String
-
-    @State private var query = ""
-    @State private var showPlayer = false
-
-    private var albums: [Album] {
-        let text = query.trimmingCharacters(in: .whitespaces)
-        guard !text.isEmpty else { return Album.group(player.songs) }
-        return Album.group(player.songs.filter {
-            "\($0.artist) \($0.album) \($0.title)".localizedStandardContains(text)
-        })
-    }
-
-    private var grid: some View {
-        ScrollView {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible())], spacing: 20) {
-                ForEach(albums) { album in
-                    NavigationLink {
-                        AlbumView(album: album)
-                    } label: {
-                        AlbumCard(album: album)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(16)
-        }
-    }
-
-private var results: some View {
-        List(albums.flatMap { $0.songs }) { song in
-            SongRow(song: song)
-        }
-    }
+    @AppStorage("server") private var address = ""
+    @State private var showSettings = false
+    @State private var isCreating = false
 
     var body: some View {
         NavigationStack {
-            Group {
-                if query.isEmpty { grid } else { results }
-            }
-            .listStyle(.plain)
-            .navigationTitle("Locals")
-            .toolbar {
-                if let profile = spotify.profile {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        CoverImage(url: profile.images.first?.url)
-                            .frame(width: 32, height: 32)
-                            .clipShape(Circle())
-                    }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    OfflineNote().padding(.bottom, 8)
+                    row("Playlists", "music.note.list") { PlaylistsView() }
+                    row("Artists", "music.microphone") { ArtistsView() }
+                    row("Liked songs", "heart") { LikedView() }
+                    row("Downloads", "arrow.down.circle") { DownloadsView() }
+
+                    Text("Albums")
+                        .font(.title2.bold())
+                        .padding(.horizontal, 16)
+                        .padding(.top, 28)
+                    AlbumGrid(albums: Album.group(player.songs))
                 }
+                .padding(.vertical, 8)
             }
-            .searchable(
-                text: $query,
-                placement: .navigationBarDrawer(displayMode: .always),
-                prompt: "Artist, album or song"
-            )
+            .navigationTitle("Library")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("New playlist", systemImage: "text.badge.plus") { isCreating = true }
+                }
+                ProfileButton(isOpen: $showSettings)
+            }
+            .sheet(isPresented: $showSettings) { SettingsView() }
+            .sheet(isPresented: $isCreating) { PlaylistEditor() }
             .refreshable { await player.connect(to: address) }
         }
-        .safeAreaInset(edge: .bottom) {
-            if player.current != nil {
-                MiniPlayer { showPlayer = true }
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
-        .animation(.spring(duration: 0.4), value: player.current != nil)
-        .sheet(isPresented: $showPlayer) {
-            PlayerView()
-        }
     }
-}
 
-struct SongRow: View {
-    @Environment(Player.self) private var player
-    let song: Song
-
-    private var isCurrent: Bool { player.current == song }
-
-    var body: some View {
-        Button {
-            player.pick(song)
-        } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(song.title)
-                        .foregroundStyle(isCurrent ? Color.orange : Color.primary)
-                    Text(song.artist)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+    private func row<Page: View>(
+        _ title: String, _ icon: String, @ViewBuilder page: @escaping () -> Page
+    ) -> some View {
+        VStack(spacing: 0) {
+            NavigationLink(destination: page) {
+                HStack(spacing: 16) {
+                    Image(systemName: icon).font(.title3).foregroundStyle(.orange).frame(width: 32)
+                    Text(title).font(.title3)
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary)
                 }
-                .lineLimit(1)
-
-                Spacer()
-
-                if isCurrent {
-                    Image(systemName: "waveform")
-                        .foregroundStyle(.orange)
-                        .symbolEffect(.variableColor.iterative, isActive: player.isPlaying)
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-struct MiniPlayer: View {
-    @Environment(Player.self) private var player
-    let open: () -> Void
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Button(action: open) {
-                HStack(spacing: 12) {
-                    PlayerCover(image: player.cover)
-                        .frame(width: 44, height: 44)
-                        .clipShape(Circle())
-                    VStack(alignment: .leading) {
-                        Text(player.current?.title ?? "")
-                            .font(.headline)
-                        Text(player.current?.artist ?? "")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    .lineLimit(1)
-                    Spacer(minLength: 0)
-                }
+                .padding(.vertical, 14)
                 .contentShape(Rectangle())
             }
-            .accessibilityHint("Opens the player")
-
-            Button {
-                player.toggle()
-            } label: {
-                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.title2)
-                    .contentTransition(.symbolEffect(.replace))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
-            }
-            .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+            .buttonStyle(.plain)
+            Divider().padding(.leading, 48)
         }
-        .buttonStyle(.plain)
-        .padding(8)
-        .glassEffect(.regular.interactive(), in: Capsule())
         .padding(.horizontal, 16)
-        .padding(.bottom, 4)
     }
 }
 
-struct CoverImage: View {
-    let url: URL?
+struct AlbumGrid: View {
+    let albums: [Album]
 
     var body: some View {
-        AsyncImage(url: url) { image in
-            image.resizable().scaledToFill()
-        } placeholder: {
-            PlayerCover(image: nil)
-        }
-    }
-}
-
-struct PlayerCover: View {
-    let image: UIImage?
-
-    var body: some View {
-        if let image {
-            Image(uiImage: image).resizable().scaledToFill()
-        } else {
-            ZStack {
-                Color.gray.opacity(0.3)
-                Image(systemName: "music.note").foregroundStyle(.secondary)
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible())], spacing: 20) {
+            ForEach(albums) { album in
+                NavigationLink { AlbumView(album: album) } label: { AlbumCard(album: album) }
+                    .buttonStyle(.plain)
             }
         }
+        .padding(16)
     }
 }
 
-struct AlbumCard: View {
+struct ArtistsView: View {
     @Environment(Player.self) private var player
-    let album: Album
-
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Color.clear
-                .aspectRatio(1, contentMode: .fit)
-                .overlay { CoverImage(url: player.coverURL(album.id)) }
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-            Text(album.title).font(.headline)
-            Text(album.artist).font(.subheadline).foregroundStyle(.secondary)
+        List(Artist.group(player.songs)) { artist in
+            NavigationLink { ArtistView(artist: artist) } label: {
+                HStack(spacing: 14) {
+                    CoverImage(url: artist.albums.first.flatMap { player.coverURL($0.id) })
+                        .frame(width: 52, height: 52)
+                        .clipShape(Circle())
+                    Text(artist.name.isEmpty ? "Unknown artist" : artist.name)
+                }
+            }
         }
-        .lineLimit(1)
+        .listStyle(.plain)
+        .navigationTitle("Artists")
+    }
+}
+
+struct ArtistView: View {
+    let artist: Artist
+
+    var body: some View {
+        ScrollView {
+            PlayButtons(songs: artist.songs).padding(.horizontal, 16)
+            AlbumGrid(albums: artist.albums)
+        }
+        .navigationTitle(artist.name)
+    }
+}
+
+struct LikedView: View {
+    @Environment(Player.self) private var player
+    @Environment(Favorites.self) private var favorites
+
+    var body: some View {
+        SongList(
+            title: "Liked songs",
+            songs: player.songs.filter(favorites.contains),
+            empty: "Tap the heart in the player to keep a song here.",
+            icon: "heart"
+        )
+    }
+}
+
+struct DownloadsView: View {
+    @Environment(Player.self) private var player
+    @Environment(Downloads.self) private var downloads
+
+    var body: some View {
+        SongList(
+            title: "Downloads",
+            songs: player.songs.filter(downloads.contains),
+            empty: "Downloaded songs play without your computer.",
+            icon: "arrow.down.circle"
+        )
+    }
+}
+
+struct SongList: View {
+    let title: String
+    let songs: [Song]
+    let empty: String
+    let icon: String
+
+    var body: some View {
+        List {
+            if !songs.isEmpty {
+                VStack(spacing: 8) {
+                    Text(Song.summary(songs)).font(.subheadline).foregroundStyle(.secondary)
+                    PlayButtons(songs: songs)
+                }
+                .frame(maxWidth: .infinity)
+                .listRowSeparator(.hidden)
+            }
+            ForEach(songs) { song in
+                SongRow(song: song, list: songs, showsCover: true)
+            }
+        }
+        .listStyle(.plain)
+        .overlay {
+            if songs.isEmpty {
+                ContentUnavailableView("Nothing here yet", systemImage: icon, description: Text(empty))
+            }
+        }
+        .navigationTitle(title)
+        .toolbar {
+            if !songs.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) { DownloadButton(songs: songs) }
+            }
+        }
     }
 }

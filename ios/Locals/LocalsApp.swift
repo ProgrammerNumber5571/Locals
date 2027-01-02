@@ -4,13 +4,16 @@ import SwiftUI
 struct LocalsApp: App {
     @State private var player = Player()
     @State private var spotify = Spotify()
+    @State private var playlists = Playlists()
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(player)
                 .environment(spotify)
+                .environment(playlists)
                 .environment(player.favorites)
+                .environment(player.downloads)
                 .preferredColorScheme(.dark)
                 .tint(.orange)
         }
@@ -25,14 +28,14 @@ struct RootView: View {
 
     var body: some View {
         Group {
-    if !welcomed {
-        WelcomeView()
-    } else if player.songs.isEmpty {
-        ConnectView(address: $address)
-    } else {
-        LibraryView(address: address)
-    }
-}
+            if !welcomed {
+                WelcomeView()
+            } else if player.songs.isEmpty {
+                ConnectView(address: $address)
+            } else {
+                MainView()
+            }
+        }
         .task {
             if !address.isEmpty { await player.connect(to: address) }
         }

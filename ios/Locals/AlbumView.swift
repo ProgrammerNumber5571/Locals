@@ -4,11 +4,28 @@ struct AlbumView: View {
     @Environment(Player.self) private var player
     let album: Album
 
+    // После правки тегов показываем новые данные
+    private var fresh: Album {
+        Album.group(player.songs).first { $0.id == album.id } ?? album
+    }
+
     var body: some View {
+        let album = fresh
+
         List {
-            header
-                .frame(maxWidth: .infinity)
-                .listRowSeparator(.hidden)
+            VStack(spacing: 8) {
+                CoverImage(url: player.coverURL(album.id))
+                    .frame(width: 240, height: 240)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .shadow(radius: 20)
+                Text(album.title).font(.title.bold())
+                Text(album.artist).font(.title3).foregroundStyle(.orange)
+                Text(album.details).font(.subheadline).foregroundStyle(.secondary)
+                PlayButtons(songs: album.songs)
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .listRowSeparator(.hidden)
 
             ForEach(album.songs) { song in
                 HStack(spacing: 12) {
@@ -16,12 +33,12 @@ struct AlbumView: View {
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                         .frame(width: 28)
-                    SongRow(song: song)
+                    SongRow(song: song, list: album.songs)
                 }
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("\(album.songs.count) songs")
+                Text(Song.summary(album.songs))
                 if let label = album.label { Text(label) }
             }
             .font(.footnote)
@@ -30,25 +47,8 @@ struct AlbumView: View {
         }
         .listStyle(.plain)
         .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private var header: some View {
-        VStack(spacing: 8) {
-            CoverImage(url: player.coverURL(album.id))
-                .frame(width: 240, height: 240)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
-                .shadow(radius: 20)
-            Text(album.title).font(.title.bold())
-            Text(album.artist).font(.title3).foregroundStyle(.orange)
-            Text(album.details).font(.subheadline).foregroundStyle(.secondary)
-
-            Button {
-                if let first = album.songs.first { player.pick(first) }
-            } label: {
-                Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.glassProminent)
-            .padding(.top, 8)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { DownloadButton(songs: album.songs) }
         }
     }
 }

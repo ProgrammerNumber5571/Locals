@@ -30,6 +30,8 @@ struct Track {
     genre: Option<String>,
     date: Option<String>,
     label: Option<String>,
+    bitrate: Option<u32>,
+    sample_rate: Option<u32>,
 }
 
 async fn login() -> AuthCodePkceSpotify {
@@ -90,6 +92,8 @@ fn scan_folder(path: &str) -> Vec<Track> {
                                     .get_string(ItemKey::Label)
                                     .or(tag.get_string(ItemKey::Publisher))
                                     .map(|l| l.to_string()),
+                                bitrate: tagged.properties().audio_bitrate(),
+                                sample_rate: tagged.properties().sample_rate(),
                                 title: tag.title().unwrap_or_default().to_string(),
                                 duration: tagged.properties().duration().as_millis() as i64,
                                 old_title: edit::old_title(&name),
@@ -231,6 +235,30 @@ async fn cover(Path(file): Path<String>) -> Response {
     }
 }
 
+// Текст песни: файл .lrc рядом с mp3, а если его нет, текст из тегов
+async fn lyrics(Path(file): Path<String>) -> Response {
+    let Some(file) = safe_path(&file) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let song = std::path::Path::new("Test").join(file);
+
+    if let Ok(text) = std::fs::read_to_string(song.with_extension("lrc")) {
+        return text.into_response();
+    }
+
+    let Ok(tagged) = read_from_path(&song) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let text = tagged.first_tag().and_then(|tag| {
+        tag.get_string(ItemKey::UnsyncLyrics)
+            .or(tag.get_string(ItemKey::Lyrics))
+    });
+    match text {
+        Some(text) => text.to_string().into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 fn local_ip() -> String {
     let socket = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
     socket.connect("1.1.1.1:80").unwrap();
@@ -242,6 +270,7 @@ async fn run_server() {
         .route("/", get(index))
         .route("/songs", get(songs))
         .route("/cover/{*file}", get(cover))
+        .route("/lyrics/{*file}", get(lyrics))
         .route(
             "/edit",
             post(edit::edit).layer(DefaultBodyLimit::max(10 * 1024 * 1024)),

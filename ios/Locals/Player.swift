@@ -21,6 +21,10 @@ final class Player {
     private(set) var repeatMode = RepeatMode.off
     private(set) var isLoading = false
     private(set) var problem: String?
+    private(set) var isOnline = false
+    private(set) var queue: [Song] = []
+    private(set) var recent = UserDefaults.standard.stringArray(forKey: "recent") ?? []
+    private(set) var accent = Color.gray
 
     var position: Double = 0
     @ObservationIgnored private var isSeeking = false
@@ -28,9 +32,13 @@ final class Player {
     private var coverVersion = 0
 
     @ObservationIgnored private var server: URL?
-    @ObservationIgnored private var queue: [Song] = []
+    @ObservationIgnored private var source: [String] = []
     @ObservationIgnored private let audio = AVPlayer()
     let favorites = Favorites()
+    let downloads = Downloads()
+
+    // Последний список песен с сервера: с ним приложение открывается без компьютера
+    private static let savedList = URL.applicationSupportDirectory.appending(path: "songs.json")
 
     init() {
         audio.addPeriodicTimeObserver(
@@ -48,6 +56,9 @@ final class Player {
             MainActor.assumeIsolated { self?.ended() }
         }
 
+        if let data = try? Data(contentsOf: Self.savedList) {
+            songs = (try? Self.decode(data)) ?? []
+        }
         setUpLockScreen()
     }
 
@@ -70,18 +81,37 @@ final class Player {
                 problem = "The server is too old. Restart it with the new main.rs."
                 return
             }
-            let decoder = JSONDecoder()
-            decoder.keyDecodingStrategy = .convertFromSnakeCase
-            songs = try decoder.decode([Song].self, from: data)
+            songs = try Self.decode(data)
+            try? FileManager.default.createDirectory(
+                at: .applicationSupportDirectory, withIntermediateDirectories: true)
+            try? data.write(to: Self.savedList)
             server = url
+            isOnline = true
             problem = songs.isEmpty ? "The server has no songs." : nil
-            if let id = current?.id, let fresh = songs.first(where: { $0.id == id }) {
-                current = fresh
-                buildQueue()
-                updateLockScreen()
-            }
+            refreshQueue()
+        } catch is CancellationError {
+            return
+        } catch let error as URLError where error.code == .cancelled {
+            return
         } catch {
             problem = "Can't reach the server: \(error.localizedDescription)"
+            if server == nil || server == url { isOnline = false }
+        }
+    }
+
+    private static func decode(_ data: Data) throws -> [Song] {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try decoder.decode([Song].self, from: data)
+    }
+
+    // После правки тегов в очереди лежат старые данные, меняем их на новые
+    private func refreshQueue() {
+        let fresh = Dictionary(songs.map { ($0.file, $0) }, uniquingKeysWith: { first, _ in first })
+        queue = queue.compactMap { fresh[$0.file] }
+        if let file = current?.file, let song = fresh[file] {
+            current = song
+            updateLockScreen()
         }
     }
 
@@ -98,16 +128,34 @@ final class Player {
     }
 
     func coverURL(_ file: String) -> URL? {
-        server?
+        guard isOnline, let server else { return downloads.coverURL(file) }
+        return server
             .appending(path: "cover")
             .appending(path: file)
             .appending(queryItems: [URLQueryItem(name: "v", value: String(coverVersion))])
     }
 
+    func lyrics(for song: Song) async -> String? {
+        var url = downloads.lyricsURL(song.file)
+        if isOnline, let server {
+            url = server.appending(path: "lyrics").appending(path: song.file)
+        }
+        guard let url, let (data, response) = try? await URLSession.shared.data(from: url) else {
+            return nil
+        }
+        if let http = response as? HTTPURLResponse, http.statusCode != 200 { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    func download(_ songs: [Song]) {
+        guard isOnline, let server else { return }
+        Task { await downloads.save(songs, from: server) }
+    }
+
     // MARK: EDITS
 
     func save(_ song: Song, title: String, artist: String, album: String, cover: Data?) async throws {
-        guard let server else { throw SaveError(text: "Not connected to the server.") }
+        guard isOnline, let server else { throw SaveError(text: "Not connected to the server.") }
 
         let boundary = "localsify-" + UUID().uuidString
         var body = Data()
@@ -137,13 +185,16 @@ final class Player {
         coverVersion += 1
         await connect(to: server.absoluteString)
         reloadCurrent()
+        // Обложка сменилась у всего альбома, в том числе у скачанных песен
+        for saved in songs where saved.album == album && downloads.contains(saved) {
+            await downloads.saveExtras(saved.file, from: server)
+        }
     }
 
     private func reloadCurrent() {
-        guard let current, let server else { return }
+        guard let current, let url = songURL(current) else { return }
         let place = position
         let wasPlaying = isPlaying
-        let url = server.appending(path: "music").appending(path: current.file)
         audio.replaceCurrentItem(with: AVPlayerItem(url: url))
         seek(to: place)
         if wasPlaying { play() }
@@ -152,18 +203,63 @@ final class Player {
 
     // MARK: QUEUE
 
-    func pick(_ song: Song) {
-        current = song
+    func canPlay(_ song: Song) -> Bool { isOnline || downloads.contains(song) }
+
+    private func songURL(_ song: Song) -> URL? {
+        if let saved = downloads.songURL(song.file) { return saved }
+        guard isOnline, let server else { return nil }
+        return server.appending(path: "music").appending(path: song.file)
+    }
+
+    // Играет список: альбом, плейлист или любимые. Без song начинает с первой песни
+    func play(_ list: [Song], from song: Song? = nil, shuffled: Bool? = nil) {
+        if let shuffled { shuffle = shuffled }
+        let ready = list.filter(canPlay)
+        guard let first = song ?? (shuffle ? ready.randomElement() : ready.first),
+              canPlay(first)
+        else { return }
+        source = list.map { $0.file }
+        current = first
         buildQueue()
-        start(song)
+        start(first)
     }
 
     private func buildQueue() {
         guard let current else { return }
-        queue = repeatMode == .album ? songs.filter { $0.album == current.album } : songs
-        if shuffle {
-            queue = [current] + queue.filter { $0 != current }.shuffled()
-        }
+        let known = Dictionary(songs.map { ($0.file, $0) }, uniquingKeysWith: { first, _ in first })
+        var list = source.compactMap { known[$0] }.filter(canPlay)
+        if repeatMode == .album { list = list.filter { $0.album == current.album } }
+        if shuffle { list = [current] + list.filter { $0 != current }.shuffled() }
+        queue = list
+    }
+
+    // Песни, которые будут играть после этой
+    var upNext: [Song] {
+        guard let current, let i = queue.firstIndex(of: current) else { return queue }
+        return Array(queue[(i + 1)...])
+    }
+
+    func playNext(_ song: Song) {
+        guard let current else { return play([song]) }
+        guard song != current else { return }
+        queue.removeAll { $0 == song }
+        let i = queue.firstIndex(of: current) ?? -1
+        queue.insert(song, at: i + 1)
+    }
+
+    func jump(to song: Song) {
+        if queue.contains(song) { start(song) }
+    }
+
+    func removeFromQueue(_ song: Song) {
+        if song != current { queue.removeAll { $0 == song } }
+    }
+
+    func moveUpNext(from: IndexSet, to: Int) {
+        var next = upNext
+        let played = queue.dropLast(next.count)
+        next.move(fromOffsets: from, toOffset: to)
+        queue = Array(played) + next
     }
 
     func next() {
@@ -210,13 +306,20 @@ final class Player {
     // MARK: PLAYER
 
     private func start(_ song: Song) {
-        guard let server else { return }
+        guard let url = songURL(song) else {
+            problem = "This song isn't downloaded."
+            return
+        }
         current = song
         position = 0
         duration = 0
         cover = nil
 
-        let url = server.appending(path: "music").appending(path: song.file)
+        recent.removeAll { $0 == song.file }
+        recent.insert(song.file, at: 0)
+        recent = Array(recent.prefix(24))
+        UserDefaults.standard.set(recent, forKey: "recent")
+
         audio.replaceCurrentItem(with: AVPlayerItem(url: url))
         play()
         Task { await loadCover(for: song) }
@@ -276,6 +379,7 @@ final class Player {
               current?.id == song.id   // за это время могла включиться другая песня
         else { return }
         cover = image
+        accent = image.averageColor
         updateLockScreen()
     }
 
@@ -335,6 +439,40 @@ final class Player {
 
     nonisolated private static func artwork(_ image: UIImage) -> MPMediaItemArtwork {
         MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+    }
+}
+
+extension UIImage {
+    // Сжимаем картинку до одного пикселя: его цвет и есть средний
+    var averageColor: Color {
+        guard let cgImage,
+              let context = CGContext(
+                data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return .gray }
+        context.interpolationQuality = .medium
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        guard let pixel = context.data?.assumingMemoryBound(to: UInt8.self) else { return .gray }
+        return Color(red: Double(pixel[0]) / 255, green: Double(pixel[1]) / 255, blue: Double(pixel[2]) / 255)
+    }
+
+    // Квадрат из середины, не больше 1000x1000
+    func square() -> UIImage {
+        let side = min(size.width, size.height)
+        let result = min(side, 1000)
+        let scale = result / side
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let target = CGSize(width: result, height: result)
+        return UIGraphicsImageRenderer(size: target, format: format).image { _ in
+            draw(in: CGRect(
+                x: (result - size.width * scale) / 2,
+                y: (result - size.height * scale) / 2,
+                width: size.width * scale,
+                height: size.height * scale
+            ))
+        }
     }
 }
 

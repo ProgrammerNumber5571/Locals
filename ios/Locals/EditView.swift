@@ -94,29 +94,10 @@ struct EditView: View {
         guard let picked else { return }
         if let data = try? await picked.loadTransferable(type: Data.self),
            let image = UIImage(data: data) {
-            newCover = square(image)
+            newCover = image.square()
             problem = nil
         } else {
             problem = "Can't open this image."
-        }
-    }
-
-    // Вырезаем квадрат из середины и уменьшаем до 1000x1000
-    private func square(_ image: UIImage) -> UIImage {
-        let side = min(image.size.width, image.size.height)
-        let result = min(side, 1000)
-        let scale = result / side
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-
-        let size = CGSize(width: result, height: result)
-        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
-            image.draw(in: CGRect(
-                x: (result - image.size.width * scale) / 2,
-                y: (result - image.size.height * scale) / 2,
-                width: image.size.width * scale,
-                height: image.size.height * scale
-            ))
         }
     }
 
