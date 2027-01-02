@@ -127,15 +127,38 @@ struct SongMenu<Icon: View>: View {
     }
 }
 
+// AsyncImage в прокручиваемых списках иногда отменяет загрузку и больше не пробует,
+// поэтому загружаем сами: задача запускается каждый раз, когда обложка появляется на экране
 struct CoverImage: View {
     let url: URL?
+    @State private var image: UIImage?
+
+    private static let cache: NSCache<NSURL, UIImage> = {
+        let cache = NSCache<NSURL, UIImage>()
+        cache.countLimit = 200
+        return cache
+    }()
 
     var body: some View {
-        AsyncImage(url: url) { image in
-            image.resizable().scaledToFill()
-        } placeholder: {
-            PlayerCover(image: nil)
-        }
+        PlayerCover(image: image)
+            .task(id: url) { await load() }
+    }
+
+    private func load() async {
+        guard let url else { return image = nil }
+        if let ready = Self.cache.object(forKey: url as NSURL) { return image = ready }
+        image = nil
+
+        guard let (data, _) = try? await URLSession.shared.data(from: url),
+              let full = UIImage(data: data)
+        else { return }
+        // Большую картинку уменьшаем, чтобы список не тормозил
+        let scale = min(1, 800 / max(full.size.width, full.size.height))
+        let size = CGSize(width: full.size.width * scale, height: full.size.height * scale)
+        let small = await full.byPreparingThumbnail(ofSize: size) ?? full
+
+        Self.cache.setObject(small, forKey: url as NSURL)
+        if !Task.isCancelled { image = small }
     }
 }
 
@@ -179,7 +202,9 @@ struct PlayButtons: View {
     var body: some View {
         HStack(spacing: 12) {
             Button { player.play(songs, shuffled: false) } label: {
-                Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity)
+                Label("Play", systemImage: "play.fill")
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
             }
             .buttonStyle(.glassProminent)
 
