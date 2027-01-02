@@ -80,10 +80,11 @@ struct HomeView: View {
 
 struct OfflineNote: View {
     @Environment(Player.self) private var player
+    @AppStorage("server") private var address = ""
 
     var body: some View {
-        if !player.isOnline && !player.isLoading {
-            Label("Computer not found. Downloaded songs still play.", systemImage: "wifi.slash")
+        if !address.isEmpty && !player.isOnline && !player.isLoading {
+            Label("Computer not found. Songs on this iPhone still play.", systemImage: "wifi.slash")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 16)

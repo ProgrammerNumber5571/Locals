@@ -14,6 +14,7 @@ struct LibraryView: View {
                     row("Playlists", "music.note.list") { PlaylistsView() }
                     row("Artists", "music.microphone") { ArtistsView() }
                     row("Liked songs", "heart") { LikedView() }
+                    row("On this iPhone", "iphone") { PhoneSongsView() }
                     row("Downloads", "arrow.down.circle") { DownloadsView() }
 
                     Text("Albums")

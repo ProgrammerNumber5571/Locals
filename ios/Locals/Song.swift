@@ -1,6 +1,6 @@
 import Foundation
 
-struct Song: Decodable, Identifiable, Equatable {
+struct Song: Codable, Identifiable, Equatable {
     let title: String
     let artist: String
     let album: String
@@ -15,6 +15,12 @@ struct Song: Decodable, Identifiable, Equatable {
     let sampleRate: Int?    // Гц
 
     var id: String { file }
+
+    func edited(title: String, artist: String, album: String) -> Song {
+        Song(title: title, artist: artist, album: album, file: file, albumArtist: albumArtist,
+             track: track, genre: genre, date: date, label: label,
+             duration: duration, bitrate: bitrate, sampleRate: sampleRate)
+    }
 
     // Например, "MP3 · 320 kbps · 44.1 kHz"
     var quality: String {
@@ -49,10 +55,13 @@ struct Album: Identifiable {
 
     static func group(_ songs: [Song]) -> [Album] {
         var albums: [Album] = []
+        var places: [[String]: Int] = [:]
         for song in songs {
-            if let last = albums.last, last.title == song.album, last.artist == song.albumArtist {
-                albums[albums.count - 1].songs.append(song)
+            let key = [song.albumArtist, song.album]
+            if let i = places[key] {
+                albums[i].songs.append(song)
             } else {
+                places[key] = albums.count
                 albums.append(Album(id: song.file, title: song.album, songs: [song]))
             }
         }

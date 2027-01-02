@@ -70,6 +70,7 @@ struct SongMenu<Icon: View>: View {
     @Environment(Player.self) private var player
     @Environment(Favorites.self) private var favorites
     @Environment(Downloads.self) private var downloads
+    @Environment(PhoneSongs.self) private var phone
 
     let song: Song
     var customize: (() -> Void)?
@@ -78,6 +79,7 @@ struct SongMenu<Icon: View>: View {
 
     @State private var isAdding = false
     @State private var isEditing = false
+    @State private var isDeleting = false
 
     var body: some View {
         Menu {
@@ -92,14 +94,16 @@ struct SongMenu<Icon: View>: View {
             }
             Button("Add to playlist", systemImage: "text.badge.plus") { isAdding = true }
 
-            if downloads.contains(song) {
+            if phone.contains(song) {
+                Button("Delete from iPhone", systemImage: "trash", role: .destructive) { isDeleting = true }
+            } else if downloads.contains(song) {
                 Button("Remove download", systemImage: "trash") { downloads.remove([song]) }
             } else {
                 Button("Download", systemImage: "arrow.down.circle") { player.download([song]) }
                     .disabled(!player.isOnline)
             }
             Button("Edit song", systemImage: "pencil") { isEditing = true }
-                .disabled(!player.isOnline)
+                .disabled(!player.canEdit(song))
 
             if let customize {
                 Divider()
@@ -115,6 +119,11 @@ struct SongMenu<Icon: View>: View {
         .accessibilityLabel("More")
         .sheet(isPresented: $isAdding) { AddToPlaylistView(song: song) }
         .sheet(isPresented: $isEditing) { EditView(song: song) }
+        .confirmationDialog("Delete this song?", isPresented: $isDeleting, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) { player.deleteFromPhone(song) }
+        } message: {
+            Text("The copy in Locals will be deleted. The original in Files stays.")
+        }
     }
 }
 
@@ -187,10 +196,18 @@ struct PlayButtons: View {
 struct DownloadButton: View {
     @Environment(Player.self) private var player
     @Environment(Downloads.self) private var downloads
-    let songs: [Song]
+    @Environment(PhoneSongs.self) private var phone
+    let all: [Song]
+
+    init(songs: [Song]) { all = songs }
+
+    // Песни, добавленные на телефоне, скачивать не нужно
+    private var songs: [Song] { all.filter { !phone.contains($0) } }
 
     var body: some View {
-        if songs.contains(where: { downloads.active.contains($0.file) }) {
+        if songs.isEmpty {
+            EmptyView()
+        } else if songs.contains(where: { downloads.active.contains($0.file) }) {
             ProgressView()
         } else if songs.allSatisfy(downloads.contains) {
             Button("Remove downloads", systemImage: "checkmark.circle.fill") { downloads.remove(songs) }

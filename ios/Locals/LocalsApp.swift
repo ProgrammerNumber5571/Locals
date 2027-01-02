@@ -14,6 +14,7 @@ struct LocalsApp: App {
                 .environment(playlists)
                 .environment(player.favorites)
                 .environment(player.downloads)
+                .environment(player.phone)
                 .preferredColorScheme(.dark)
                 .tint(.orange)
         }
@@ -45,13 +46,14 @@ struct RootView: View {
 
 struct ConnectView: View {
     @Environment(Player.self) private var player
+    @Environment(PhoneSongs.self) private var phone
     @Binding var address: String
 
     var body: some View {
         VStack(spacing: 20) {
             Text("Locals")
                 .font(.largeTitle.bold())
-            Text("Start the server on your computer and enter the address it shows.")
+            Text("Start the server on your computer and enter the address it shows, or add songs from this iPhone.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
 
@@ -71,7 +73,10 @@ struct ConnectView: View {
             .buttonStyle(.glassProminent)
             .disabled(address.isEmpty || player.isLoading)
 
-            if let problem = player.problem {
+            AddSongsButton()
+                .buttonStyle(.glass)
+
+            if let problem = phone.problem ?? player.problem {
                 Text(problem)
                     .font(.callout)
                     .foregroundStyle(.red)

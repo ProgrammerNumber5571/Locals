@@ -12,7 +12,8 @@ enum RepeatMode: String, CaseIterable {
 @MainActor
 @Observable
 final class Player {
-    private(set) var songs: [Song] = []
+    private var serverSongs: [Song] = []
+    var songs: [Song] { serverSongs + phone.songs }
     private(set) var current: Song?
     private(set) var cover: UIImage?
     private(set) var isPlaying = false
@@ -36,6 +37,7 @@ final class Player {
     @ObservationIgnored private let audio = AVPlayer()
     let favorites = Favorites()
     let downloads = Downloads()
+    let phone = PhoneSongs()
 
     // Последний список песен с сервера: с ним приложение открывается без компьютера
     private static let savedList = URL.applicationSupportDirectory.appending(path: "songs.json")
@@ -57,7 +59,7 @@ final class Player {
         }
 
         if let data = try? Data(contentsOf: Self.savedList) {
-            songs = (try? Self.decode(data)) ?? []
+            serverSongs = (try? Self.decode(data)) ?? []
         }
         setUpLockScreen()
     }
@@ -65,6 +67,7 @@ final class Player {
     // MARK: SERVER
 
     func connect(to address: String) async {
+        guard !address.isEmpty else { return }   // музыка может быть только на телефоне
         guard let url = Self.serverURL(address) else {
             problem = "This address doesn't look right."
             return
@@ -81,13 +84,13 @@ final class Player {
                 problem = "The server is too old. Restart it with the new main.rs."
                 return
             }
-            songs = try Self.decode(data)
+            serverSongs = try Self.decode(data)
             try? FileManager.default.createDirectory(
                 at: .applicationSupportDirectory, withIntermediateDirectories: true)
             try? data.write(to: Self.savedList)
             server = url
             isOnline = true
-            problem = songs.isEmpty ? "The server has no songs." : nil
+            problem = serverSongs.isEmpty ? "The server has no songs." : nil
             refreshQueue()
         } catch is CancellationError {
             return
@@ -128,6 +131,7 @@ final class Player {
     }
 
     func coverURL(_ file: String) -> URL? {
+        if phone.songURL(file) != nil { return phone.coverURL(file) }
         guard isOnline, let server else { return downloads.coverURL(file) }
         return server
             .appending(path: "cover")
@@ -137,7 +141,9 @@ final class Player {
 
     func lyrics(for song: Song) async -> String? {
         var url = downloads.lyricsURL(song.file)
-        if isOnline, let server {
+        if phone.contains(song) {
+            url = phone.lyricsURL(song.file)
+        } else if isOnline, let server {
             url = server.appending(path: "lyrics").appending(path: song.file)
         }
         guard let url, let (data, response) = try? await URLSession.shared.data(from: url) else {
@@ -149,12 +155,19 @@ final class Player {
 
     func download(_ songs: [Song]) {
         guard isOnline, let server else { return }
-        Task { await downloads.save(songs, from: server) }
+        let new = songs.filter { !phone.contains($0) }
+        Task { await downloads.save(new, from: server) }
     }
 
     // MARK: EDITS
 
     func save(_ song: Song, title: String, artist: String, album: String, cover: Data?) async throws {
+        if phone.contains(song) {
+            try phone.edit(song, title: title, artist: artist, album: album, cover: cover)
+            refreshQueue()
+            if let current { await loadCover(for: current) }
+            return
+        }
         guard isOnline, let server else { throw SaveError(text: "Not connected to the server.") }
 
         let boundary = "localsify-" + UUID().uuidString
@@ -186,7 +199,7 @@ final class Player {
         await connect(to: server.absoluteString)
         reloadCurrent()
         // Обложка сменилась у всего альбома, в том числе у скачанных песен
-        for saved in songs where saved.album == album && downloads.contains(saved) {
+        for saved in serverSongs where saved.album == album && downloads.contains(saved) {
             await downloads.saveExtras(saved.file, from: server)
         }
     }
@@ -203,10 +216,16 @@ final class Player {
 
     // MARK: QUEUE
 
-    func canPlay(_ song: Song) -> Bool { isOnline || downloads.contains(song) }
+    func canPlay(_ song: Song) -> Bool { isOnline || downloads.contains(song) || phone.contains(song) }
+    func canEdit(_ song: Song) -> Bool { isOnline || phone.contains(song) }
+
+    func deleteFromPhone(_ song: Song) {
+        phone.delete(song)
+        refreshQueue()
+    }
 
     private func songURL(_ song: Song) -> URL? {
-        if let saved = downloads.songURL(song.file) { return saved }
+        if let saved = phone.songURL(song.file) ?? downloads.songURL(song.file) { return saved }
         guard isOnline, let server else { return nil }
         return server.appending(path: "music").appending(path: song.file)
     }
