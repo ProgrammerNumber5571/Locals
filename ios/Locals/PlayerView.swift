@@ -58,7 +58,7 @@ struct PlayerView: View {
             .aspectRatio(1, contentMode: .fit)
             .overlay {
                 if coverStyle == .square {
-                    PlayerCover(image: player.cover)
+                    AlbumArt(album: player.current?.albumKey) { PlayerCover(image: player.cover) }
                         .clipShape(RoundedRectangle(cornerRadius: 18))
                         .shadow(color: .black.opacity(0.4), radius: 24, y: 12)
                         .scaleEffect(player.isPlaying ? 1 : 0.86)
@@ -104,7 +104,7 @@ struct PlayerView: View {
                 // Обложка во всю ширину, снизу растворяется в фоне
                 Color.clear
                     .aspectRatio(0.85, contentMode: .fit)
-                    .overlay { PlayerCover(image: player.cover) }
+                    .overlay { AlbumArt(album: player.current?.albumKey) { PlayerCover(image: player.cover) } }
                     .clipped()
                     .mask {
                         LinearGradient(

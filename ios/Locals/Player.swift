@@ -38,6 +38,7 @@ final class Player {
     let favorites = Favorites()
     let downloads = Downloads()
     let phone = PhoneSongs()
+    let covers = AnimatedCovers()
 
     // Последний список песен с сервера: с ним приложение открывается без компьютера
     private static let savedList = URL.applicationSupportDirectory.appending(path: "songs.json")
@@ -164,6 +165,7 @@ final class Player {
     func save(_ song: Song, title: String, artist: String, album: String, cover: Data?) async throws {
         if phone.contains(song) {
             try phone.edit(song, title: title, artist: artist, album: album, cover: cover)
+            moveCover(of: song, to: album)
             refreshQueue()
             if let current { await loadCover(for: current) }
             return
@@ -195,6 +197,7 @@ final class Player {
             throw SaveError(text: String(decoding: answer, as: UTF8.self))
         }
 
+        moveCover(of: song, to: album.trimmingCharacters(in: .whitespacesAndNewlines))
         coverVersion += 1
         await connect(to: server.absoluteString)
         reloadCurrent()
@@ -202,6 +205,11 @@ final class Player {
         for saved in serverSongs where saved.album == album && downloads.contains(saved) {
             await downloads.saveExtras(saved.file, from: server)
         }
+    }
+
+    private func moveCover(of song: Song, to album: String) {
+        covers.move(from: song.albumKey,
+                    to: song.edited(title: song.title, artist: song.artist, album: album).albumKey)
     }
 
     private func reloadCurrent() {

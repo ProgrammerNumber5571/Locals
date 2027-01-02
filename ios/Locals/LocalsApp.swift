@@ -15,6 +15,7 @@ struct LocalsApp: App {
                 .environment(player.favorites)
                 .environment(player.downloads)
                 .environment(player.phone)
+                .environment(player.covers)
                 .preferredColorScheme(.dark)
                 .tint(.orange)
         }

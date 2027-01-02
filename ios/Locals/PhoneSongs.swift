@@ -87,7 +87,7 @@ final class PhoneSongs {
 
     // Файл может лежать в iCloud: координатор сначала скачает его.
     // Копируем не в главном потоке, чтобы экран не замирал
-    nonisolated private static func copy(_ url: URL, to place: URL) async throws {
+    nonisolated static func copy(_ url: URL, to place: URL) async throws {
         try await Task.detached {
             let isOpen = url.startAccessingSecurityScopedResource()
             defer { if isOpen { url.stopAccessingSecurityScopedResource() } }

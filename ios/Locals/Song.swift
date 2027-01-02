@@ -15,6 +15,7 @@ struct Song: Codable, Identifiable, Equatable {
     let sampleRate: Int?    // Гц
 
     var id: String { file }
+    var albumKey: String { "\(albumArtist)\n\(album)" }
 
     func edited(title: String, artist: String, album: String) -> Song {
         Song(title: title, artist: artist, album: album, file: file, albumArtist: albumArtist,
@@ -48,6 +49,7 @@ struct Album: Identifiable {
     var songs: [Song]
     var artist: String { songs.first?.albumArtist ?? "" }
     var label: String? { songs.first?.label }
+    var key: String { songs.first?.albumKey ?? id }
     var date: String { songs.first?.date ?? "" }
     var details: String {
         [songs.first?.genre, songs.first?.date].compactMap { $0 }.joined(separator: " · ")
