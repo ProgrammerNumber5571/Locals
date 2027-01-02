@@ -24,14 +24,21 @@ struct LibraryView: View {
                         ForEach(album.songs) { song in
                             SongRow(song: song)
                         }
-                    } header: {
-                        HStack(spacing: 12) {
-                            CoverImage(url: player.coverURL(album.id))
-                                .frame(width: 56, height: 56)
-                                .clipShape(RoundedRectangle(cornerRadius: 10))
-                            Text(album.title)
-                                .font(.title3.bold())
-                                .foregroundStyle(.primary)
+                    }  header: {
+                        NavigationLink {
+                            AlbumView(album: album)
+                        } label: {
+                            HStack(spacing: 12) {
+                                CoverImage(url: player.coverURL(album.id))
+                                    .frame(width: 56, height: 56)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                                Text(album.title)
+                                    .font(.title3.bold())
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                         .textCase(nil)
                     }

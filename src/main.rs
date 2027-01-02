@@ -15,7 +15,6 @@ use rspotify::{AuthCodePkceSpotify, Credentials, OAuth, scopes};
 use tower_http::services::ServeDir;
 use walkdir::WalkDir;
 
-// Serialize превращает карточку в JSON для приложения на iPhone
 #[derive(serde::Serialize)]
 struct Track {
     artist: String,
@@ -27,7 +26,10 @@ struct Track {
     file: String,
     duration: i64,
     #[serde(skip)]
-    old_title: Option<String>, // название до правок, если песню меняли
+    old_title: Option<String>,
+    genre: Option<String>,
+    date: Option<String>,
+    label: Option<String>,
 }
 
 async fn login() -> AuthCodePkceSpotify {
@@ -82,6 +84,12 @@ fn scan_folder(path: &str) -> Vec<Track> {
                                     .to_string(),
                                 disk: tag.disk().unwrap_or(1),
                                 track: tag.track(),
+                                genre: tag.genre().map(|g| g.to_string()),
+                                date: tag.date().map(|d| d.to_string()),
+                                label: tag
+                                    .get_string(ItemKey::Label)
+                                    .or(tag.get_string(ItemKey::Publisher))
+                                    .map(|l| l.to_string()),
                                 title: tag.title().unwrap_or_default().to_string(),
                                 duration: tagged.properties().duration().as_millis() as i64,
                                 old_title: edit::old_title(&name),
@@ -190,7 +198,6 @@ async fn index() -> Html<String> {
     Html(page)
 }
 
-// Не выпускаем за пределы папки: в пути не должно быть ".."
 fn safe_path(file: &str) -> Option<&std::path::Path> {
     let file = std::path::Path::new(file);
     let safe = file
@@ -199,7 +206,6 @@ fn safe_path(file: &str) -> Option<&std::path::Path> {
     safe.then_some(file)
 }
 
-// Обложка, которая лежит внутри mp3-файла
 async fn cover(Path(file): Path<String>) -> Response {
     let Some(file) = safe_path(&file) else {
         return StatusCode::NOT_FOUND.into_response();
@@ -215,7 +221,6 @@ async fn cover(Path(file): Path<String>) -> Response {
             (
                 [
                     (header::CONTENT_TYPE, kind.to_string()),
-                    // обложку могут поменять, поэтому браузер не должен помнить старую
                     (header::CACHE_CONTROL, "no-cache".to_string()),
                 ],
                 picture.data().to_vec(),

@@ -7,6 +7,9 @@ struct Song: Decodable, Identifiable, Equatable {
     let file: String
     let albumArtist: String
     let track: Int?
+    let genre: String?
+    let date: String?
+    let label: String?
 
     var id: String { file }
 }
@@ -16,6 +19,10 @@ struct Album: Identifiable {
     let title: String
     var songs: [Song]
     var artist: String { songs.first?.albumArtist ?? "" }
+    var label: String? { songs.first?.label }
+    var details: String {
+        [songs.first?.genre, songs.first?.date].compactMap { $0 }.joined(separator: " · ")
+    }
     
 
     static func group(_ songs: [Song]) -> [Album] {
