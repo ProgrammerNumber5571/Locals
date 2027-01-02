@@ -2,8 +2,8 @@ import SwiftUI
 
 struct PlayerView: View {
     @Environment(Player.self) private var player
+    @Environment(Favorites.self) private var favorites
 
-    // Песня в форме. Музыка за это время может перейти к следующей
     @State private var editing: Song?
 
     var body: some View {
@@ -11,7 +11,14 @@ struct PlayerView: View {
 
         VStack(spacing: 20) {
             HStack {
-                Color.clear.frame(width: 44, height: 44)
+                if let song = player.current {
+                    let isLiked = favorites.contains(song)
+                    button(isLiked ? "heart.fill" : "heart", label: "Favorite", size: 44) {
+                        withAnimation { favorites.toggle(song) }
+                    }
+                    .foregroundStyle(isLiked ? Color.red : Color.white)
+                    .symbolEffect(.bounce, value: isLiked)
+                }
                 Text(player.current?.album ?? "")
                     .font(.subheadline.bold())
                     .lineLimit(1)
@@ -22,7 +29,6 @@ struct PlayerView: View {
             }
             .padding(.top, 28)
 
-            // Квадрат, в который вписана обложка любого размера
             Color.clear
                 .aspectRatio(1, contentMode: .fit)
                 .overlay { PlayerCover(image: player.cover) }
@@ -75,7 +81,6 @@ struct PlayerView: View {
         }
     }
 
-    // Размытая обложка: сквозь стекло видны её цвета
     private var backdrop: some View {
         Color.black
             .overlay {

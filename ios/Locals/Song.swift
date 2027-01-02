@@ -1,6 +1,5 @@
 import Foundation
 
-// Песня в том виде, в котором её присылает сервер на Rust (/songs)
 struct Song: Decodable, Identifiable, Equatable {
     let title: String
     let artist: String
@@ -11,11 +10,13 @@ struct Song: Decodable, Identifiable, Equatable {
 }
 
 struct Album: Identifiable {
-    let id: String   // файл первой песни
+    let id: String   
     let title: String
     var songs: [Song]
+    var artist: String { songs.first?.albumArtist ?? "" }
+    let albumArtist: String
+    let track: Int?
 
-    // Сервер уже прислал песни по порядку, остаётся разделить их на альбомы
     static func group(_ songs: [Song]) -> [Album] {
         var albums: [Album] = []
         for song in songs {

@@ -2,12 +2,12 @@ import SwiftUI
 
 struct LibraryView: View {
     @Environment(Player.self) private var player
+    @Environment(Spotify.self) private var spotify
     let address: String
 
     @State private var query = ""
     @State private var showPlayer = false
 
-    // Поиск по артисту, альбому и названию
     private var albums: [Album] {
         let text = query.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return Album.group(player.songs) }
@@ -39,6 +39,15 @@ struct LibraryView: View {
             }
             .listStyle(.plain)
             .navigationTitle("Locals")
+            .toolbar {
+                if let profile = spotify.profile {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        CoverImage(url: profile.images.first?.url)
+                            .frame(width: 32, height: 32)
+                            .clipShape(Circle())
+                    }
+                }
+            }
             .searchable(
                 text: $query,
                 placement: .navigationBarDrawer(displayMode: .always),

@@ -4,12 +4,14 @@ import SwiftUI
 struct LocalsApp: App {
     @State private var player = Player()
     @State private var spotify = Spotify()
+    @State private var favorites = Favorites()
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(player)
                 .environment(spotify)
+                .environment(favorites)
                 .preferredColorScheme(.dark)
                 .tint(.orange)
         }

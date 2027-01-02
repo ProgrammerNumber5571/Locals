@@ -25,7 +25,6 @@ final class Player {
     var position: Double = 0
     @ObservationIgnored private var isSeeking = false
 
-    // Растёт после каждой правки, чтобы приложение не показывало старую обложку
     private var coverVersion = 0
 
     @ObservationIgnored private var server: URL?
@@ -70,10 +69,11 @@ final class Player {
                 problem = "The server is too old. Restart it with the new main.rs."
                 return
             }
-            songs = try JSONDecoder().decode([Song].self, from: data)
+            let decoder = JSONDecoder()
+            decoder.keyDecodingStrategy = .convertFromSnakeCase
+            songs = try decoder.decode([Song].self, from: data)
             server = url
             problem = songs.isEmpty ? "The server has no songs." : nil
-            // После правки у песни могли измениться название и альбом
             if let id = current?.id, let fresh = songs.first(where: { $0.id == id }) {
                 current = fresh
                 buildQueue()
@@ -138,7 +138,6 @@ final class Player {
         reloadCurrent()
     }
 
-    // Файл на компьютере заменён, поэтому открываем его заново с того же места
     private func reloadCurrent() {
         guard let current, let server else { return }
         let place = position
@@ -176,7 +175,6 @@ final class Player {
         if queue.indices.contains(i) { start(queue[i]) }
     }
 
-    // Сначала к началу песни, потом к предыдущей
     func previous() {
         guard let current else { return }
         let i = queue.firstIndex(of: current) ?? 0
@@ -241,7 +239,6 @@ final class Player {
         if isPlaying { pause() } else { play() }
     }
 
-    // Пока палец на ползунке, время песни его не двигает
     func seeking(_ active: Bool) {
         isSeeking = active
         if !active { seek(to: position) }
@@ -323,7 +320,6 @@ final class Player {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 
-    // nonisolated: систему устроит вызов из любого потока
     nonisolated private static func artwork(_ image: UIImage) -> MPMediaItemArtwork {
         MPMediaItemArtwork(boundsSize: image.size) { _ in image }
     }

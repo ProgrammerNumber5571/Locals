@@ -20,7 +20,7 @@ struct WelcomeView: View {
                 Spacer()
                 Image(systemName: "music.note").font(.system(size: 72))
                 Text("Locals").font(.largeTitle.bold())
-                                if let profile = spotify.profile {
+                    if let profile = spotify.profile {
                     CoverImage(url: profile.images.first?.url)
                         .frame(width: 96, height: 96)
                         .clipShape(Circle())
