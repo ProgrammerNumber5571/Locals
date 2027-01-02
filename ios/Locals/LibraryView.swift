@@ -16,33 +16,32 @@ struct LibraryView: View {
         })
     }
 
+    private var grid: some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible())], spacing: 20) {
+                ForEach(albums) { album in
+                    NavigationLink {
+                        AlbumView(album: album)
+                    } label: {
+                        AlbumCard(album: album)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(16)
+        }
+    }
+
+private var results: some View {
+        List(albums.flatMap { $0.songs }) { song in
+            SongRow(song: song)
+        }
+    }
+
     var body: some View {
         NavigationStack {
-            List {
-                ForEach(albums) { album in
-                    Section {
-                        ForEach(album.songs) { song in
-                            SongRow(song: song)
-                        }
-                    }  header: {
-                        NavigationLink {
-                            AlbumView(album: album)
-                        } label: {
-                            HStack(spacing: 12) {
-                                CoverImage(url: player.coverURL(album.id))
-                                    .frame(width: 56, height: 56)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                                Text(album.title)
-                                    .font(.title3.bold())
-                                    .foregroundStyle(.primary)
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .textCase(nil)
-                    }
-                }
+            Group {
+                if query.isEmpty { grid } else { results }
             }
             .listStyle(.plain)
             .navigationTitle("Locals")
@@ -153,7 +152,6 @@ struct MiniPlayer: View {
     }
 }
 
-// Обложка, которая загружается по адресу
 struct CoverImage: View {
     let url: URL?
 
@@ -166,7 +164,6 @@ struct CoverImage: View {
     }
 }
 
-// Обложка песни, которая играет, или нота, если картинки нет
 struct PlayerCover: View {
     let image: UIImage?
 
@@ -179,5 +176,23 @@ struct PlayerCover: View {
                 Image(systemName: "music.note").foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+struct AlbumCard: View {
+    @Environment(Player.self) private var player
+    let album: Album
+
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Color.clear
+                .aspectRatio(1, contentMode: .fit)
+                .overlay { CoverImage(url: player.coverURL(album.id)) }
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+            Text(album.title).font(.headline)
+            Text(album.artist).font(.subheadline).foregroundStyle(.secondary)
+        }
+        .lineLimit(1)
     }
 }
