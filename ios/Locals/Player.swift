@@ -30,6 +30,7 @@ final class Player {
     @ObservationIgnored private var server: URL?
     @ObservationIgnored private var queue: [Song] = []
     @ObservationIgnored private let audio = AVPlayer()
+    let favorites = Favorites()
 
     init() {
         audio.addPeriodicTimeObserver(
@@ -239,6 +240,12 @@ final class Player {
         if isPlaying { pause() } else { play() }
     }
 
+    func like() {
+        guard let current else { return }
+        favorites.toggle(current)
+        updateLockScreen()
+    }
+
     func seeking(_ active: Bool) {
         isSeeking = active
         if !active { seek(to: position) }
@@ -296,6 +303,11 @@ final class Player {
             Task { @MainActor in self?.previous() }
             return .success
         }
+        center.likeCommand.localizedTitle = "Like"
+        center.likeCommand.addTarget { [weak self] _ in
+             Task { @MainActor in self?.like() }
+            return .success
+        }
         center.changePlaybackPositionCommand.addTarget { [weak self] event in
             guard let event = event as? MPChangePlaybackPositionCommandEvent else {
                 return .commandFailed
@@ -316,6 +328,7 @@ final class Player {
             MPNowPlayingInfoPropertyElapsedPlaybackTime: position,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
         ]
+        MPRemoteCommandCenter.shared().likeCommand.isActive = favorites.contains(current)
         if let cover { info[MPMediaItemPropertyArtwork] = Self.artwork(cover) }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }

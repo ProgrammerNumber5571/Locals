@@ -14,7 +14,7 @@ struct PlayerView: View {
                 if let song = player.current {
                     let isLiked = favorites.contains(song)
                     button(isLiked ? "heart.fill" : "heart", label: "Favorite", size: 44) {
-                        withAnimation { favorites.toggle(song) }
+                        withAnimation { player.like() }
                     }
                     .foregroundStyle(isLiked ? Color.red : Color.white)
                     .symbolEffect(.bounce, value: isLiked)
