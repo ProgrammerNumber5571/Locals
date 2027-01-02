@@ -5,6 +5,8 @@ struct Song: Decodable, Identifiable, Equatable {
     let artist: String
     let album: String
     let file: String
+    let albumArtist: String
+    let track: Int?
 
     var id: String { file }
 }
@@ -14,8 +16,7 @@ struct Album: Identifiable {
     let title: String
     var songs: [Song]
     var artist: String { songs.first?.albumArtist ?? "" }
-    let albumArtist: String
-    let track: Int?
+    
 
     static func group(_ songs: [Song]) -> [Album] {
         var albums: [Album] = []
